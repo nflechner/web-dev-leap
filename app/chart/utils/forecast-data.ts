@@ -263,3 +263,117 @@ export function generateForecasts(nForecasters: number, seed: number = 46, thoro
     forecasts,
   };
 }
+
+// Helper function to calculate median from array
+function calculateMedian(values: number[]): number {
+  if (values.length === 0) return 0.5;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  if (sorted.length % 2 === 0) {
+    return (sorted[mid - 1] + sorted[mid]) / 2;
+  }
+  return sorted[mid];
+}
+
+// Generate forecasts with controllable within-forecaster uncertainty and between-forecaster disagreement
+export function generateForecastsWithControls(
+  nForecasters: number,
+  withinUncertaintyScale: number,  // 0.5 to 2.0 - scales distribution widths
+  betweenDisagreementLevel: number, // 0.0 to 1.0 - interpolates medians toward/away from pooled median
+  seed: number = 46,
+  thorough: boolean = false
+): ForecastData {
+  const rng = new SeededRandom(seed);
+
+  // Step 1: Generate base forecasts with original logic
+  const baseForecasts: [number, number, number][] = [];
+  for (let i = 0; i < nForecasters; i++) {
+    const center = rng.uniform(0.5, 0.9);
+    const spread = rng.uniform(0.02, 0.15);
+    let p25 = Math.max(0.05, Math.min(0.95, center - spread));
+    let p50 = Math.max(p25 + 0.005, Math.min(0.98, center));
+    let p75 = Math.max(p50 + 0.005, Math.min(0.995, center + spread));
+
+    if (p25 >= p50) p50 = p25 + 0.005;
+    if (p75 <= p50) p75 = p50 + 0.005;
+    if (p75 > 0.995) p75 = 0.995;
+
+    baseForecasts.push([p25, p50, p75]);
+  }
+
+  // Step 2: Apply within-forecaster uncertainty scaling
+  // Keep medians fixed, scale IQR proportionally
+  const scaledForecasts: [number, number, number][] = baseForecasts.map(([p25, p50, p75]) => {
+    const lowerDist = p50 - p25;
+    const upperDist = p75 - p50;
+
+    let newP25 = p50 - (lowerDist * withinUncertaintyScale);
+    let newP75 = p50 + (upperDist * withinUncertaintyScale);
+
+    // Clamp to valid range
+    newP25 = Math.max(0.001, Math.min(p50 - 0.001, newP25));
+    newP75 = Math.max(p50 + 0.001, Math.min(0.999, newP75));
+
+    return [newP25, p50, newP75];
+  });
+
+  // Step 3: Apply between-forecaster disagreement interpolation
+  // Calculate pooled median from all current medians
+  const allMedians = scaledForecasts.map(f => f[1]);
+  const pooledMedian = calculateMedian(allMedians);
+
+  const transformedForecasts: [number, number, number][] = scaledForecasts.map(([p25, p50, p75]) => {
+    const lowerDist = p50 - p25;
+    const upperDist = p75 - p50;
+
+    // Interpolate median toward/away from pooled median
+    const offsetFromPooled = p50 - pooledMedian;
+    const tinyOffset = rng.uniform(-1, 1) * 0.001; // Prevent perfect overlap at convergence
+
+    let newP50 = pooledMedian +
+                 betweenDisagreementLevel * offsetFromPooled +
+                 (1 - betweenDisagreementLevel) * tinyOffset;
+
+    // Clamp median
+    newP50 = Math.max(0.001, Math.min(0.999, newP50));
+
+    // Maintain IQR while shifting center
+    let newP25 = newP50 - lowerDist;
+    let newP75 = newP50 + upperDist;
+
+    // Ensure valid ordering with minimum gaps
+    newP25 = Math.max(0.001, Math.min(newP50 - 0.001, newP25));
+    newP75 = Math.max(newP50 + 0.001, Math.min(0.999, newP75));
+
+    return [newP25, newP50, newP75];
+  });
+
+  // Step 4: Fit beta distributions and deduplicate
+  const fittedParams: [number, number][] = [];
+  for (let i = 0; i < nForecasters; i++) {
+    const [p25, p50, p75] = transformedForecasts[i];
+    const params = fitBetaToQuantiles(p25, p50, p75, thorough);
+    fittedParams.push(params);
+  }
+
+  const uniqueAbList: [number, number][] = [];
+  const uniqueForecastIndices: number[] = [];
+  const seen = new Set<string>();
+  const abPrecision = 7;
+
+  for (let idx = 0; idx < fittedParams.length; idx++) {
+    const ab = fittedParams[idx];
+    const abRounded = `${ab[0].toFixed(abPrecision)},${ab[1].toFixed(abPrecision)}`;
+    if (!seen.has(abRounded)) {
+      seen.add(abRounded);
+      uniqueAbList.push(ab);
+      uniqueForecastIndices.push(idx);
+    }
+  }
+
+  return {
+    uniqueFittedParams: uniqueAbList,
+    uniqueForecastIndices,
+    forecasts: transformedForecasts,
+  };
+}

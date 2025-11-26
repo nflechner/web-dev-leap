@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo } from 'react';
 import { Line } from 'react-chartjs-2';
 import {
   Chart as ChartJS,
@@ -33,9 +34,10 @@ interface Props {
 }
 
 export default function BetweenForecasterDisagreement({ data }: Props) {
-  const x = Array.from({ length: 500 }, (_, i) => i / 499);
+  const x = useMemo(() => Array.from({ length: 500 }, (_, i) => i / 499), []);
 
-  const datasets = [];
+  const { chartData, annotations } = useMemo(() => {
+    const datasets = [];
 
   // Calculate pooled distribution - average of all individual fitted distributions
   console.log('Number of unique fitted params:', data.uniqueFittedParams.length);
@@ -212,43 +214,45 @@ export default function BetweenForecasterDisagreement({ data }: Props) {
     showLine: false,
   });
 
-  const chartData = {
-    datasets,
-  };
+    const maxY = Math.max(...pooledPdf) * 1.15;
 
-  const maxY = Math.max(...pooledPdf) * 1.15;
+    console.log('Max Y:', maxY, 'Pooled median X:', pooledMedianX);
+    console.log('Sample pooled PDF values:', pooledPdf.slice(0, 10));
 
-  console.log('Max Y:', maxY, 'Pooled median X:', pooledMedianX);
-  console.log('Sample pooled PDF values:', pooledPdf.slice(0, 10));
-
-  // Create annotations for vertical line and horizontal lines
-  const annotations: any = {
-    verticalLine: {
-      type: 'line',
-      scaleID: 'x',
-      value: pooledMedianX,
-      borderColor: color50th,
-      borderWidth: 2.5,
-      borderDash: [8, 4],
-    },
-  };
-
-  // Add horizontal lines as separate annotations
-  horizontalLines.forEach((line, idx) => {
-    if (isFinite(line.y) && isFinite(line.xMin) && isFinite(line.xMax)) {
-      annotations[`hline${idx}`] = {
+    // Create annotations for vertical line and horizontal lines
+    const annotations: any = {
+      verticalLine: {
         type: 'line',
-        xMin: line.xMin,
-        xMax: line.xMax,
-        yMin: line.y,
-        yMax: line.y,
+        scaleID: 'x',
+        value: pooledMedianX,
         borderColor: color50th,
-        borderWidth: 1.4,
-      };
-    }
-  });
+        borderWidth: 2.5,
+        borderDash: [8, 4],
+      },
+    };
 
-  const options: any = {
+    // Add horizontal lines as separate annotations
+    horizontalLines.forEach((line, idx) => {
+      if (isFinite(line.y) && isFinite(line.xMin) && isFinite(line.xMax)) {
+        annotations[`hline${idx}`] = {
+          type: 'line',
+          xMin: line.xMin,
+          xMax: line.xMax,
+          yMin: line.y,
+          yMax: line.y,
+          borderColor: color50th,
+          borderWidth: 1.4,
+        };
+      }
+    });
+
+    return {
+      chartData: { datasets },
+      annotations,
+    };
+  }, [data, x]);
+
+  const options: any = useMemo(() => ({
     responsive: true,
     maintainAspectRatio: true,
     aspectRatio: 4 / 3,
@@ -296,7 +300,7 @@ export default function BetweenForecasterDisagreement({ data }: Props) {
         // Let Chart.js auto-scale to fit all data
       },
     },
-  };
+  }), [annotations]);
 
   return <Line data={chartData} options={options} />;
 }
