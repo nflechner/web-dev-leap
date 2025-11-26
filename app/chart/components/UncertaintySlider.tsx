@@ -9,7 +9,6 @@ interface UncertaintySliderProps {
   min: number;
   max: number;
   step: number;
-  defaultValue: number;
   onChange: (value: number) => void;
   formatValue?: (value: number) => string;
 }
@@ -21,15 +20,10 @@ export default function UncertaintySlider({
   min,
   max,
   step,
-  defaultValue,
   onChange,
   formatValue = (v) => v.toFixed(2),
 }: UncertaintySliderProps) {
   const percentage = ((value - min) / (max - min)) * 100;
-
-  const handleReset = () => {
-    onChange(defaultValue);
-  };
 
   return (
     <div className="mb-6">
@@ -40,18 +34,9 @@ export default function UncertaintySlider({
           </label>
           <p className="text-xs text-gray-600 mt-0.5">{description}</p>
         </div>
-        <div className="flex items-center gap-3">
-          <span className="text-sm font-mono font-bold text-gray-900">
-            {formatValue(value)}
-          </span>
-          <button
-            onClick={handleReset}
-            className="text-xs px-2 py-1 rounded border border-gray-300 hover:bg-gray-100 transition-colors"
-            aria-label={`Reset ${label} to default`}
-          >
-            Reset
-          </button>
-        </div>
+        <span className="text-sm font-mono font-bold text-gray-900">
+          {formatValue(value)}
+        </span>
       </div>
 
       <div className="relative">
