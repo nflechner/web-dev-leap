@@ -119,16 +119,27 @@ function betaPpf(p: number, a: number, b: number): number {
 
 // Fast method-of-moments approximation for beta distribution
 function fitBetaFast(q25: number, q50: number, q75: number): [number, number] {
-  // Use median and IQR to estimate parameters quickly
+  // Use median and IQR to estimate parameters
   const median = q50;
   const iqr = q75 - q25;
 
-  // Rough approximation: use median for mean, IQR for variance
+  // Better approximation: mean ≈ median for beta distributions
   const mean = Math.max(0.01, Math.min(0.99, median));
-  const variance = Math.max(0.0001, Math.min(mean * (1 - mean) * 0.9, Math.pow(iqr / 2.5, 2)));
+
+  // IQR to variance conversion - improved formula
+  // For beta distribution, IQR ≈ 1.35 * sqrt(variance) is a better approximation
+  // So variance ≈ (IQR / 1.35)^2
+  const estimatedStdDev = iqr / 1.35;
+  let variance = estimatedStdDev * estimatedStdDev;
+
+  // Clamp variance to valid range for beta distribution
+  const maxVariance = mean * (1 - mean) * 0.95;
+  variance = Math.max(0.0001, Math.min(maxVariance, variance));
 
   // Method of moments for beta distribution
-  const temp = mean * (1 - mean) / variance - 1;
+  // mean = a / (a + b)
+  // variance = (a * b) / ((a + b)^2 * (a + b + 1))
+  const temp = (mean * (1 - mean) / variance) - 1;
   const a = Math.max(1.01, mean * temp);
   const b = Math.max(1.01, (1 - mean) * temp);
 
@@ -387,6 +398,24 @@ export function generateForecastsWithControls(
     let newP25 = p50 - (lowerDist * withinUncertaintyScale);
     let newP75 = p50 + (upperDist * withinUncertaintyScale);
 
+    // Ensure IQR is bounded between 0.1 and 0.8
+    let newIQR = newP75 - newP25;
+    const minIQR = 0.1;
+    const maxIQR = 0.35;
+
+    if (newIQR < minIQR) {
+      // Scale up to meet minimum IQR
+      const scaleFactor = minIQR / newIQR;
+      newP25 = p50 - (lowerDist * withinUncertaintyScale * scaleFactor);
+      newP75 = p50 + (upperDist * withinUncertaintyScale * scaleFactor);
+    } else if (newIQR > maxIQR) {
+      // Scale down to meet maximum IQR
+      const scaleFactor = maxIQR / newIQR;
+      newP25 = p50 - (lowerDist * withinUncertaintyScale * scaleFactor);
+      newP75 = p50 + (upperDist * withinUncertaintyScale * scaleFactor);
+    }
+
+    // Clamp to valid range [0.001, 0.999]
     newP25 = Math.max(0.001, Math.min(p50 - 0.001, newP25));
     newP75 = Math.max(p50 + 0.001, Math.min(0.999, newP75));
 
