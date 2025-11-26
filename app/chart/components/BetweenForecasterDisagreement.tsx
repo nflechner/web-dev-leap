@@ -271,7 +271,7 @@ export default function BetweenForecasterDisagreement({ data }: Props) {
         type: 'linear',
         display: false,
         min: 0,
-        // Let Chart.js auto-scale to fit all data
+        max: 7, // Fixed scale for consistent visual comparison
       },
     },
   }), [annotations]);

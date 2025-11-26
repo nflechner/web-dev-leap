@@ -31,7 +31,7 @@ export default function UncertaintyExplorer() {
           description="Adjusts the width of all distributions (narrower ← → wider)"
           value={withinScale}
           min={0.5}
-          max={2.0}
+          max={1.5}
           step={0.1}
           defaultValue={1.0}
           onChange={setWithinScale}

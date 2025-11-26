@@ -153,7 +153,10 @@ export default function WithinForecasterUncertainty({ data }: Props) {
         max: 1.05,
       },
       y: {
+        type: 'linear' as const,
         display: false,
+        min: 0,
+        max: 7, // Fixed scale for consistent visual comparison
       },
     },
   }), []);

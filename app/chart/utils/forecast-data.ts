@@ -401,7 +401,7 @@ export function generateForecastsWithControls(
     // Ensure IQR is bounded between 0.1 and 0.8
     let newIQR = newP75 - newP25;
     const minIQR = 0.1;
-    const maxIQR = 0.35;
+    const maxIQR = 0.27;
 
     if (newIQR < minIQR) {
       // Scale up to meet minimum IQR
