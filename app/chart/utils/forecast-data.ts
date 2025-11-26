@@ -336,7 +336,7 @@ function getOrCreateBaseData(nForecasters: number, seed: number): BaseForecastDa
     const center = rng.uniform(0.5, 0.9);
     const spread = rng.uniform(0.02, 0.15);
     let p25 = Math.max(0.05, Math.min(0.95, center - spread));
-    let p50 = Math.max(p25 + 0.005, Math.min(0.98, center));
+    let p50 = Math.max(p25 + 0.005, Math.min(0.9, center));
     let p75 = Math.max(p50 + 0.005, Math.min(0.995, center + spread));
 
     if (p25 >= p50) p50 = p25 + 0.005;
@@ -398,9 +398,9 @@ export function generateForecastsWithControls(
     let newP25 = p50 - (lowerDist * withinUncertaintyScale);
     let newP75 = p50 + (upperDist * withinUncertaintyScale);
 
-    // Ensure IQR is bounded between 0.1 and 0.8
+    // Ensure IQR is bounded between 0.05 and 0.27
     let newIQR = newP75 - newP25;
-    const minIQR = 0.1;
+    const minIQR = 0.05;
     const maxIQR = 0.27;
 
     if (newIQR < minIQR) {

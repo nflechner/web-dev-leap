@@ -3,6 +3,7 @@
 import { useState, useMemo, useCallback, useRef } from 'react';
 import { generateForecastsWithControls } from '../utils/forecast-data';
 import UncertaintySlider from './UncertaintySlider';
+import FittingVisualization from './FittingVisualization';
 import BetweenForecasterDisagreement from './BetweenForecasterDisagreement';
 import WithinForecasterUncertainty from './WithinForecasterUncertainty';
 import MedianQuantiles from './MedianQuantiles';
@@ -45,6 +46,11 @@ export default function UncertaintyExplorer() {
 
   return (
     <div className="w-full">
+      {/* Fitting visualization - first chart with explanation */}
+      <div className="bg-white border border-gray-200 rounded-lg p-6 mb-8">
+        <FittingVisualization data={forecastData} />
+      </div>
+
       {/* Slider controls panel */}
       <div className="bg-gray-50 border border-gray-200 rounded-lg p-6 mb-8">
         <h2 className="text-lg font-bold mb-4 text-gray-800">
