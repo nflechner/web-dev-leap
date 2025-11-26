@@ -117,6 +117,24 @@ function betaPpf(p: number, a: number, b: number): number {
   return x;
 }
 
+// Fast method-of-moments approximation for beta distribution
+function fitBetaFast(q25: number, q50: number, q75: number): [number, number] {
+  // Use median and IQR to estimate parameters quickly
+  const median = q50;
+  const iqr = q75 - q25;
+
+  // Rough approximation: use median for mean, IQR for variance
+  const mean = Math.max(0.01, Math.min(0.99, median));
+  const variance = Math.max(0.0001, Math.min(mean * (1 - mean) * 0.9, Math.pow(iqr / 2.5, 2)));
+
+  // Method of moments for beta distribution
+  const temp = mean * (1 - mean) / variance - 1;
+  const a = Math.max(1.01, mean * temp);
+  const b = Math.max(1.01, (1 - mean) * temp);
+
+  return [a, b];
+}
+
 // Least squares fitting for beta distribution
 function fitBetaToQuantiles(q25: number, q50: number, q75: number, thorough: boolean = false): [number, number] {
   const residuals = (params: [number, number]): [number, number, number] => {
@@ -264,9 +282,13 @@ export function generateForecasts(nForecasters: number, seed: number = 46, thoro
   };
 }
 
-// Helper function to calculate median from array
+// Helper function to calculate median from array (fast approximate version)
 function calculateMedian(values: number[]): number {
   if (values.length === 0) return 0.5;
+  if (values.length === 1) return values[0];
+  if (values.length === 2) return (values[0] + values[1]) / 2;
+
+  // Fast approximate median for small arrays
   const sorted = [...values].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
   if (sorted.length % 2 === 0) {
@@ -275,18 +297,30 @@ function calculateMedian(values: number[]): number {
   return sorted[mid];
 }
 
-// Generate forecasts with controllable within-forecaster uncertainty and between-forecaster disagreement
-export function generateForecastsWithControls(
-  nForecasters: number,
-  withinUncertaintyScale: number,  // 0.5 to 2.0 - scales distribution widths
-  betweenDisagreementLevel: number, // 0.0 to 1.0 - interpolates medians toward/away from pooled median
-  seed: number = 46,
-  thorough: boolean = false
-): ForecastData {
-  const rng = new SeededRandom(seed);
+// Base forecast data with pre-fitted parameters (cached)
+interface BaseForecastData {
+  baseQuantiles: [number, number, number][]; // Original p25, p50, p75
+  baseFittedParams: [number, number][]; // Pre-fitted beta parameters
+  baseMedians: number[]; // Original medians
+  basePooledMedian: number; // Original pooled median
+  tinyOffsets: number[]; // Pre-generated tiny random offsets
+}
 
-  // Step 1: Generate base forecasts with original logic
-  const baseForecasts: [number, number, number][] = [];
+// Cache for base forecast data
+const baseDataCache = new Map<string, BaseForecastData>();
+
+// Generate base forecast data ONCE and cache it
+function getOrCreateBaseData(nForecasters: number, seed: number): BaseForecastData {
+  const cacheKey = `${nForecasters}-${seed}`;
+
+  if (baseDataCache.has(cacheKey)) {
+    return baseDataCache.get(cacheKey)!;
+  }
+
+  const rng = new SeededRandom(seed);
+  const baseQuantiles: [number, number, number][] = [];
+
+  // Generate base forecasts
   for (let i = 0; i < nForecasters; i++) {
     const center = rng.uniform(0.5, 0.9);
     const spread = rng.uniform(0.02, 0.15);
@@ -298,70 +332,119 @@ export function generateForecastsWithControls(
     if (p75 <= p50) p75 = p50 + 0.005;
     if (p75 > 0.995) p75 = 0.995;
 
-    baseForecasts.push([p25, p50, p75]);
+    baseQuantiles.push([p25, p50, p75]);
   }
 
-  // Step 2: Apply within-forecaster uncertainty scaling
-  // Keep medians fixed, scale IQR proportionally
-  const scaledForecasts: [number, number, number][] = baseForecasts.map(([p25, p50, p75]) => {
+  // Fit beta distributions ONCE (use fast mode)
+  const baseFittedParams: [number, number][] = [];
+  for (let i = 0; i < nForecasters; i++) {
+    const [p25, p50, p75] = baseQuantiles[i];
+    const params = fitBetaToQuantiles(p25, p50, p75, false);
+    baseFittedParams.push(params);
+  }
+
+  // Pre-calculate base medians and pooled median
+  const baseMedians = baseQuantiles.map(q => q[1]);
+  const basePooledMedian = calculateMedian(baseMedians);
+
+  // Pre-generate tiny random offsets
+  const tinyOffsets: number[] = [];
+  for (let i = 0; i < nForecasters; i++) {
+    tinyOffsets.push(rng.uniform(-1, 1) * 0.001);
+  }
+
+  const baseData: BaseForecastData = {
+    baseQuantiles,
+    baseFittedParams,
+    baseMedians,
+    basePooledMedian,
+    tinyOffsets,
+  };
+
+  baseDataCache.set(cacheKey, baseData);
+  return baseData;
+}
+
+// Generate forecasts with controllable parameters WITHOUT re-fitting
+export function generateForecastsWithControls(
+  nForecasters: number,
+  withinUncertaintyScale: number,
+  betweenDisagreementLevel: number,
+  seed: number = 46,
+  thorough: boolean = false
+): ForecastData {
+  // Get or create cached base data
+  const baseData = getOrCreateBaseData(nForecasters, seed);
+
+  // Transform quantiles based on slider values
+  const transformedForecasts: [number, number, number][] = [];
+
+  // Step 1: Apply within-forecaster uncertainty scaling
+  const scaledQuantiles = baseData.baseQuantiles.map(([p25, p50, p75]) => {
     const lowerDist = p50 - p25;
     const upperDist = p75 - p50;
 
     let newP25 = p50 - (lowerDist * withinUncertaintyScale);
     let newP75 = p50 + (upperDist * withinUncertaintyScale);
 
-    // Clamp to valid range
     newP25 = Math.max(0.001, Math.min(p50 - 0.001, newP25));
     newP75 = Math.max(p50 + 0.001, Math.min(0.999, newP75));
 
-    return [newP25, p50, newP75];
+    return [newP25, p50, newP75] as [number, number, number];
   });
 
-  // Step 3: Apply between-forecaster disagreement interpolation
-  // Calculate pooled median from all current medians
-  const allMedians = scaledForecasts.map(f => f[1]);
-  const pooledMedian = calculateMedian(allMedians);
+  // Step 2: Calculate new pooled median after scaling
+  const scaledMedians = scaledQuantiles.map(q => q[1]);
+  const pooledMedian = calculateMedian(scaledMedians);
 
-  const transformedForecasts: [number, number, number][] = scaledForecasts.map(([p25, p50, p75]) => {
+  // Step 3: Apply between-forecaster disagreement
+  for (let i = 0; i < nForecasters; i++) {
+    const [p25, p50, p75] = scaledQuantiles[i];
     const lowerDist = p50 - p25;
     const upperDist = p75 - p50;
 
-    // Interpolate median toward/away from pooled median
     const offsetFromPooled = p50 - pooledMedian;
-    const tinyOffset = rng.uniform(-1, 1) * 0.001; // Prevent perfect overlap at convergence
+    const tinyOffset = baseData.tinyOffsets[i];
 
-    let newP50 = pooledMedian +
-                 betweenDisagreementLevel * offsetFromPooled +
-                 (1 - betweenDisagreementLevel) * tinyOffset;
+    // When level > 1.0, amplify the spread (move away from pooled median)
+    // When level < 1.0, reduce spread (move toward pooled median)
+    // When level = 0.0, converge to pooled median (with tiny offset)
+    let newP50: number;
+    if (betweenDisagreementLevel < 1.0) {
+      newP50 = pooledMedian +
+               betweenDisagreementLevel * offsetFromPooled +
+               (1 - betweenDisagreementLevel) * tinyOffset;
+    } else {
+      // Amplify: move away from pooled median
+      newP50 = pooledMedian + betweenDisagreementLevel * offsetFromPooled;
+    }
 
-    // Clamp median
     newP50 = Math.max(0.001, Math.min(0.999, newP50));
 
-    // Maintain IQR while shifting center
     let newP25 = newP50 - lowerDist;
     let newP75 = newP50 + upperDist;
 
-    // Ensure valid ordering with minimum gaps
     newP25 = Math.max(0.001, Math.min(newP50 - 0.001, newP25));
     newP75 = Math.max(newP50 + 0.001, Math.min(0.999, newP75));
 
-    return [newP25, newP50, newP75];
-  });
+    transformedForecasts.push([newP25, newP50, newP75]);
+  }
 
-  // Step 4: Fit beta distributions and deduplicate
+  // Fit beta distributions to transformed quantiles using fast method
   const fittedParams: [number, number][] = [];
   for (let i = 0; i < nForecasters; i++) {
     const [p25, p50, p75] = transformedForecasts[i];
-    const params = fitBetaToQuantiles(p25, p50, p75, thorough);
+    const params = fitBetaFast(p25, p50, p75);
     fittedParams.push(params);
   }
 
+  // Deduplicate based on fitted parameters
   const uniqueAbList: [number, number][] = [];
   const uniqueForecastIndices: number[] = [];
   const seen = new Set<string>();
   const abPrecision = 7;
 
-  for (let idx = 0; idx < fittedParams.length; idx++) {
+  for (let idx = 0; idx < nForecasters; idx++) {
     const ab = fittedParams[idx];
     const abRounded = `${ab[0].toFixed(abPrecision)},${ab[1].toFixed(abPrecision)}`;
     if (!seen.has(abRounded)) {

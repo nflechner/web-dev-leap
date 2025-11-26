@@ -32,7 +32,7 @@ interface Props {
 }
 
 export default function MedianQuantiles({ data }: Props) {
-  const x = useMemo(() => Array.from({ length: 500 }, (_, i) => i / 499), []);
+  const x = useMemo(() => Array.from({ length: 200 }, (_, i) => i / 199), []);
 
   const chartData = useMemo(() => {
     const datasets = [];

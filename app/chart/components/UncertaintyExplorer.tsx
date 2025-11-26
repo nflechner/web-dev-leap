@@ -15,7 +15,6 @@ export default function UncertaintyExplorer() {
 
   // Memoized data generation - only recalculates when sliders change
   const forecastData = useMemo(() => {
-    console.log('Regenerating forecast data with:', { withinScale, betweenLevel });
     return generateForecastsWithControls(10, withinScale, betweenLevel, 46, false);
   }, [withinScale, betweenLevel]);
 
@@ -41,10 +40,10 @@ export default function UncertaintyExplorer() {
 
         <UncertaintySlider
           label="Between-Forecaster Disagreement"
-          description="Controls how much forecasters agree (convergence ← → full spread)"
+          description="Controls how much forecasters agree (convergence ← → amplified spread)"
           value={betweenLevel}
           min={0.0}
-          max={1.0}
+          max={2.0}
           step={0.05}
           defaultValue={1.0}
           onChange={setBetweenLevel}
