@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useCallback, useRef } from 'react';
 import { generateForecastsWithControls } from '../utils/forecast-data';
 import UncertaintySlider from './UncertaintySlider';
 import BetweenForecasterDisagreement from './BetweenForecasterDisagreement';
@@ -13,9 +13,34 @@ export default function UncertaintyExplorer() {
   const [withinScale, setWithinScale] = useState(1.0);
   const [betweenLevel, setBetweenLevel] = useState(1.0);
 
+  // Throttle updates using requestAnimationFrame
+  const rafIdWithin = useRef<number | null>(null);
+  const rafIdBetween = useRef<number | null>(null);
+
+  const handleWithinChange = useCallback((value: number) => {
+    if (rafIdWithin.current !== null) {
+      cancelAnimationFrame(rafIdWithin.current);
+    }
+    rafIdWithin.current = requestAnimationFrame(() => {
+      setWithinScale(value);
+      rafIdWithin.current = null;
+    });
+  }, []);
+
+  const handleBetweenChange = useCallback((value: number) => {
+    if (rafIdBetween.current !== null) {
+      cancelAnimationFrame(rafIdBetween.current);
+    }
+    rafIdBetween.current = requestAnimationFrame(() => {
+      setBetweenLevel(value);
+      rafIdBetween.current = null;
+    });
+  }, []);
+
   // Memoized data generation - only recalculates when sliders change
+  // Reduced to 7 forecasters for smoother real-time updates
   const forecastData = useMemo(() => {
-    return generateForecastsWithControls(10, withinScale, betweenLevel, 46, false);
+    return generateForecastsWithControls(7, withinScale, betweenLevel, 10, false); // 41, 43, 51, 10 are kinda nice
   }, [withinScale, betweenLevel]);
 
   return (
@@ -32,10 +57,10 @@ export default function UncertaintyExplorer() {
           value={withinScale}
           min={0.5}
           max={1.5}
-          step={0.1}
+          step={0.01}
           defaultValue={1.0}
-          onChange={setWithinScale}
-          formatValue={(v) => `${v.toFixed(1)}×`}
+          onChange={handleWithinChange}
+          formatValue={(v) => `${v.toFixed(2)}×`}
         />
 
         <UncertaintySlider
@@ -44,9 +69,9 @@ export default function UncertaintyExplorer() {
           value={betweenLevel}
           min={0.0}
           max={2.0}
-          step={0.05}
+          step={0.01}
           defaultValue={1.0}
-          onChange={setBetweenLevel}
+          onChange={handleBetweenChange}
           formatValue={(v) => v.toFixed(2)}
         />
       </div>

@@ -116,6 +116,7 @@ export default function MedianIQR({ data }: Props) {
     responsive: true,
     maintainAspectRatio: true,
     aspectRatio: 4 / 3,
+    animation: false, // Disable animations for smooth real-time morphing
     plugins: {
       legend: {
         display: true,

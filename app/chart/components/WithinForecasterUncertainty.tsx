@@ -37,7 +37,7 @@ interface Props {
 const legendLinePointStyle = (_: ScriptableContext<"line">): PointStyle => 'line';
 
 export default function WithinForecasterUncertainty({ data }: Props) {
-  const x = useMemo(() => Array.from({ length: 200 }, (_, i) => i / 199), []);
+  const x = useMemo(() => Array.from({ length: 150 }, (_, i) => i / 149), []);
 
   const chartData = useMemo(() => {
     const datasets: any[] = [];
@@ -81,7 +81,7 @@ export default function WithinForecasterUncertainty({ data }: Props) {
       const yQ25 = betaPdf(q25, a, b);
 
       // Find H-Line endpoint: to right, where y crosses yQ25
-      const q25Index = Math.round(q25 * 199);
+      const q25Index = Math.round(q25 * 149);
       let rightX = 1;
       for (let j = q25Index + 1; j < x.length - 1; j++) {
         const diff1 = betaPdf(x[j], a, b) - yQ25;
@@ -123,6 +123,7 @@ export default function WithinForecasterUncertainty({ data }: Props) {
     responsive: true,
     maintainAspectRatio: true,
     aspectRatio: 4 / 3,
+    animation: false, // Disable animations for smooth real-time morphing
     plugins: {
       legend: {
         display: true,

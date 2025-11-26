@@ -34,7 +34,7 @@ interface Props {
 }
 
 export default function BetweenForecasterDisagreement({ data }: Props) {
-  const x = useMemo(() => Array.from({ length: 200 }, (_, i) => i / 199), []);
+  const x = useMemo(() => Array.from({ length: 150 }, (_, i) => i / 149), []);
 
   const { chartData, annotations } = useMemo(() => {
     const datasets = [];
@@ -230,6 +230,7 @@ export default function BetweenForecasterDisagreement({ data }: Props) {
     responsive: true,
     maintainAspectRatio: true,
     aspectRatio: 4 / 3,
+    animation: false, // Disable animations for smooth real-time morphing
     plugins: {
       legend: {
         display: true,
